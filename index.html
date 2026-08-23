@@ -1,0 +1,884 @@
+<!-- RR Car Rental — single-file web app. Served by Apps Script doGet(), or open directly for a clickable preview. -->
+<base target="_top">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Roboto+Mono:wght@500;700&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --ink:#16233B; --ink-soft:#26344F;
+    --bg:#EDF1F7; --surface:#FFFFFF; --surface-2:#F7F9FC; --line:#E1E7F0;
+    --text:#1A2436; --muted:#6C7789; --muted-2:#98A2B3;
+    --action:#2D5BE3; --action-dark:#1E44B8;
+    --avail:#0F8A63; --avail-bg:#E2F4EC;
+    --rented:#C77518; --rented-bg:#FAEDD9;
+    --maint:#586172; --maint-bg:#EAEDF2;
+    --danger:#CE3B3B; --danger-bg:#FBE9E9;
+    --plate-bg:#F4F0E2; --plate-line:#C8C0A2; --plate-text:#1c1c1c;
+    --radius:14px; --shadow:0 1px 2px rgba(20,33,59,.06), 0 6px 24px rgba(20,33,59,.06);
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0}
+  body{
+    font-family:'Inter',system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    background:var(--bg); color:var(--text); font-size:15px; line-height:1.45;
+    -webkit-font-smoothing:antialiased;
+  }
+  a{color:inherit}
+  button{font-family:inherit}
+
+  /* ---------- top bar ---------- */
+  .topbar{
+    position:sticky; top:0; z-index:30; height:58px;
+    background:var(--ink); color:#fff;
+    display:flex; align-items:center; gap:14px; padding:0 18px;
+  }
+  .brand{display:flex; align-items:center; gap:11px; font-weight:700; letter-spacing:.2px}
+  .brand .rr{
+    font-family:'Roboto Mono',monospace; font-weight:700; letter-spacing:.14em;
+    background:var(--plate-bg); color:var(--plate-text);
+    border:1.5px solid var(--plate-line); border-radius:6px;
+    padding:3px 8px; font-size:14px; box-shadow:inset 0 0 0 2px #fff;
+  }
+  .brand small{display:block; font-weight:500; font-size:11px; color:#AEB9CE; letter-spacing:.3px; margin-top:-2px}
+  .topbar .loc{margin-left:auto; font-size:12px; color:#AEB9CE; display:flex; align-items:center; gap:6px}
+  .preview-badge{
+    font-size:11px; font-weight:600; color:#7A4B00; background:#FFD479;
+    padding:3px 9px; border-radius:20px; margin-left:12px;
+  }
+  @media(max-width:560px){ .topbar .loc{display:none} .brand small{display:none} }
+
+  /* ---------- layout ---------- */
+  .layout{display:grid; grid-template-columns:216px 1fr; min-height:calc(100vh - 58px)}
+  .sidebar{
+    border-right:1px solid var(--line); padding:16px 12px; background:var(--surface);
+    position:sticky; top:58px; height:calc(100vh - 58px); align-self:start;
+  }
+  .navbtn{
+    display:flex; align-items:center; gap:11px; width:100%;
+    border:0; background:transparent; color:var(--muted); cursor:pointer;
+    padding:11px 12px; border-radius:10px; font-size:14px; font-weight:600; text-align:left;
+    margin-bottom:2px;
+  }
+  .navbtn svg{width:19px; height:19px; flex:none; stroke-width:2}
+  .navbtn:hover{background:var(--surface-2); color:var(--text)}
+  .navbtn.on{background:var(--ink); color:#fff}
+  .navbtn.on:hover{background:var(--ink)}
+  .sidebar .hint{margin-top:16px; padding:12px; background:var(--surface-2); border-radius:12px; font-size:12px; color:var(--muted)}
+
+  .main{padding:24px; max-width:1160px}
+  @media(max-width:880px){
+    .layout{grid-template-columns:1fr}
+    .sidebar{display:none}
+    .main{padding:16px 14px 88px}
+  }
+
+  /* ---------- bottom nav (mobile) ---------- */
+  .bottomnav{display:none}
+  @media(max-width:880px){
+    .bottomnav{
+      display:grid; grid-template-columns:repeat(4,1fr);
+      position:fixed; left:0; right:0; bottom:0; z-index:30;
+      background:var(--surface); border-top:1px solid var(--line);
+      padding:6px 6px calc(6px + env(safe-area-inset-bottom));
+    }
+    .bnb{
+      border:0; background:transparent; color:var(--muted-2); cursor:pointer;
+      display:flex; flex-direction:column; align-items:center; gap:3px; padding:7px 2px;
+      font-size:11px; font-weight:600; border-radius:10px;
+    }
+    .bnb svg{width:21px; height:21px; stroke-width:2}
+    .bnb.on{color:var(--action)}
+  }
+
+  /* ---------- headings ---------- */
+  .page-head{display:flex; align-items:flex-end; justify-content:space-between; gap:14px; margin-bottom:18px; flex-wrap:wrap}
+  .page-head h1{font-size:22px; margin:0; letter-spacing:-.2px}
+  .page-head p{margin:2px 0 0; color:var(--muted); font-size:13px}
+
+  /* ---------- buttons ---------- */
+  .btn{
+    display:inline-flex; align-items:center; gap:8px; cursor:pointer;
+    border:1px solid var(--line); background:var(--surface); color:var(--text);
+    padding:9px 15px; border-radius:10px; font-size:14px; font-weight:600;
+  }
+  .btn svg{width:17px; height:17px; stroke-width:2}
+  .btn:hover{border-color:#C7D0DE; background:var(--surface-2)}
+  .btn.primary{background:var(--action); border-color:var(--action); color:#fff}
+  .btn.primary:hover{background:var(--action-dark); border-color:var(--action-dark)}
+  .btn.danger{background:var(--danger); border-color:var(--danger); color:#fff}
+  .btn.danger:hover{filter:brightness(.94)}
+  .btn.ghost{background:transparent; border-color:transparent; color:var(--muted); padding:8px 10px}
+  .btn.ghost:hover{background:var(--surface-2); color:var(--text)}
+  .btn.sm{padding:6px 11px; font-size:13px}
+  .btn:focus-visible, .navbtn:focus-visible, .bnb:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible{
+    outline:3px solid rgba(45,91,227,.35); outline-offset:1px;
+  }
+  .btn:disabled{opacity:.5; cursor:not-allowed}
+
+  /* ---------- cards & stats ---------- */
+  .card{background:var(--surface); border:1px solid var(--line); border-radius:var(--radius); box-shadow:var(--shadow)}
+  .statgrid{display:grid; grid-template-columns:repeat(4,1fr); gap:14px; margin-bottom:18px}
+  @media(max-width:880px){ .statgrid{grid-template-columns:repeat(2,1fr)} }
+  .stat{padding:16px 18px; border-radius:var(--radius); background:var(--surface); border:1px solid var(--line); box-shadow:var(--shadow)}
+  .stat .lbl{font-size:12px; color:var(--muted); font-weight:600; text-transform:uppercase; letter-spacing:.5px}
+  .stat .num{font-family:'Roboto Mono',monospace; font-size:30px; font-weight:700; margin-top:6px; letter-spacing:-1px}
+  .stat.avail .num{color:var(--avail)} .stat.rented .num{color:var(--rented)}
+  .stat .sub{font-size:12px; color:var(--muted-2); margin-top:2px}
+  .stat .bar{margin-top:10px; height:6px; border-radius:6px; background:var(--surface-2); overflow:hidden}
+  .stat .bar > i{display:block; height:100%; background:var(--avail); border-radius:6px}
+
+  .section-title{font-size:13px; font-weight:700; text-transform:uppercase; letter-spacing:.6px; color:var(--muted); margin:22px 2px 12px}
+
+  /* ---------- plate chip ---------- */
+  .plate{
+    font-family:'Roboto Mono',monospace; font-weight:700; letter-spacing:.13em;
+    background:var(--plate-bg); border:1.5px solid var(--plate-line); border-radius:7px;
+    padding:5px 10px; color:var(--plate-text); display:inline-block; font-size:14px;
+    box-shadow:inset 0 0 0 2px #fff;
+  }
+  .plate.lg{font-size:18px; padding:7px 13px}
+
+  /* ---------- status pill ---------- */
+  .pill{display:inline-flex; align-items:center; gap:6px; font-size:12px; font-weight:700; padding:4px 10px; border-radius:20px; white-space:nowrap}
+  .pill::before{content:""; width:7px; height:7px; border-radius:50%; background:currentColor}
+  .pill.available{color:var(--avail); background:var(--avail-bg)}
+  .pill.rented{color:var(--rented); background:var(--rented-bg)}
+  .pill.maintenance{color:var(--maint); background:var(--maint-bg)}
+  .pill.active{color:var(--action); background:#E7EDFC}
+  .pill.completed{color:var(--maint); background:var(--maint-bg)}
+  .tag{font-size:11px; font-weight:700; padding:3px 8px; border-radius:6px}
+  .tag.expired{color:var(--danger); background:var(--danger-bg)}
+  .tag.soon{color:var(--rented); background:var(--rented-bg)}
+
+  /* ---------- fleet grid ---------- */
+  .toolbar{display:flex; gap:10px; align-items:center; margin-bottom:16px; flex-wrap:wrap}
+  .search{flex:1; min-width:180px; position:relative}
+  .search svg{position:absolute; left:12px; top:50%; transform:translateY(-50%); width:17px; height:17px; color:var(--muted-2); stroke-width:2}
+  .search input{width:100%; padding:10px 12px 10px 36px; border:1px solid var(--line); border-radius:10px; font-size:14px; background:var(--surface)}
+  select.filter{padding:10px 12px; border:1px solid var(--line); border-radius:10px; font-size:14px; background:var(--surface); font-weight:600; color:var(--text)}
+
+  .fleet{display:grid; grid-template-columns:repeat(auto-fill,minmax(280px,1fr)); gap:14px}
+  .vehicle{padding:16px; display:flex; flex-direction:column; gap:12px}
+  .vehicle .top{display:flex; align-items:flex-start; justify-content:space-between; gap:10px}
+  .vehicle .name{font-weight:700; font-size:16px; margin-top:8px}
+  .vehicle .meta{color:var(--muted); font-size:13px; display:flex; flex-wrap:wrap; gap:6px}
+  .vehicle .spec{display:flex; flex-wrap:wrap; gap:6px; margin-top:2px}
+  .chip{font-size:12px; color:var(--muted); background:var(--surface-2); border:1px solid var(--line); padding:3px 9px; border-radius:20px; font-weight:600}
+  .vehicle .foot{display:flex; align-items:center; justify-content:space-between; gap:8px; border-top:1px solid var(--line); padding-top:12px; margin-top:auto}
+  .rate{font-family:'Roboto Mono',monospace; font-weight:700; font-size:16px}
+  .rate small{font-family:'Inter'; font-weight:600; color:var(--muted-2); font-size:11px}
+  .vehicle .acts{display:flex; gap:6px}
+
+  /* ---------- lists / rows ---------- */
+  .rows{display:flex; flex-direction:column}
+  .row{display:flex; align-items:center; gap:14px; padding:14px 16px; border-bottom:1px solid var(--line)}
+  .row:last-child{border-bottom:0}
+  .row .who{font-weight:600}
+  .row .sub{font-size:12.5px; color:var(--muted)}
+  .row .grow{flex:1; min-width:0}
+  .row .amt{font-family:'Roboto Mono',monospace; font-weight:700}
+  .tabs{display:inline-flex; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:3px; margin-bottom:14px}
+  .tabs button{border:0; background:transparent; padding:7px 16px; border-radius:8px; font-weight:600; font-size:13px; color:var(--muted); cursor:pointer}
+  .tabs button.on{background:var(--surface); color:var(--text); box-shadow:var(--shadow)}
+
+  /* ---------- forms ---------- */
+  form .grid{display:grid; grid-template-columns:1fr 1fr; gap:14px}
+  @media(max-width:560px){ form .grid{grid-template-columns:1fr} }
+  .field{display:flex; flex-direction:column; gap:6px}
+  .field.full{grid-column:1/-1}
+  .field label{font-size:12.5px; font-weight:600; color:var(--muted)}
+  .field input, .field select, .field textarea{
+    padding:10px 12px; border:1px solid var(--line); border-radius:10px; font-size:14px;
+    background:var(--surface); color:var(--text); font-family:inherit;
+  }
+  .field textarea{resize:vertical; min-height:64px}
+  .field input[readonly]{background:var(--surface-2); color:var(--muted)}
+  .collapse{border:1px solid var(--line); border-radius:12px; margin-top:6px; overflow:hidden}
+  .collapse > summary{cursor:pointer; padding:12px 14px; font-weight:600; font-size:13.5px; color:var(--text); list-style:none; background:var(--surface-2)}
+  .collapse > summary::-webkit-details-marker{display:none}
+  .collapse > summary::after{content:"＋"; float:right; color:var(--muted)}
+  .collapse[open] > summary::after{content:"－"}
+  .collapse .body{padding:14px}
+
+  .callout{padding:14px 16px; border-radius:12px; display:flex; gap:12px; align-items:flex-start}
+  .callout.warn{background:var(--rented-bg); color:#7A4B0E}
+  .callout svg{width:19px; height:19px; flex:none; margin-top:1px}
+
+  .empty{text-align:center; color:var(--muted); padding:44px 20px}
+  .empty svg{width:38px; height:38px; color:var(--muted-2); margin-bottom:10px}
+
+  .summ{display:flex; align-items:center; justify-content:space-between; background:var(--surface-2); border:1px solid var(--line); border-radius:12px; padding:14px 16px; margin-top:4px}
+  .summ .big{font-family:'Roboto Mono',monospace; font-weight:700; font-size:22px; color:var(--action-dark)}
+
+  /* ---------- modal ---------- */
+  .backdrop{position:fixed; inset:0; background:rgba(15,23,42,.5); z-index:60; display:flex; align-items:flex-end; justify-content:center; padding:0}
+  @media(min-width:620px){ .backdrop{align-items:center; padding:24px} }
+  .modal{background:var(--surface); width:100%; max-width:560px; max-height:92vh; overflow:auto; border-radius:18px 18px 0 0; box-shadow:0 20px 60px rgba(15,23,42,.3)}
+  @media(min-width:620px){ .modal{border-radius:18px} }
+  .modal .mhead{display:flex; align-items:center; justify-content:space-between; padding:18px 20px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--surface); z-index:1}
+  .modal .mhead h3{margin:0; font-size:17px}
+  .modal .mbody{padding:20px}
+  .modal .mfoot{display:flex; gap:10px; justify-content:flex-end; padding:16px 20px; border-top:1px solid var(--line); position:sticky; bottom:0; background:var(--surface)}
+  .x{border:0; background:transparent; cursor:pointer; color:var(--muted); font-size:22px; line-height:1; padding:4px 8px; border-radius:8px}
+  .x:hover{background:var(--surface-2)}
+  .kv{display:grid; grid-template-columns:auto 1fr; gap:8px 18px; font-size:14px}
+  .kv dt{color:var(--muted); font-weight:600}
+  .kv dd{margin:0; text-align:right; font-weight:600}
+
+  /* ---------- toast ---------- */
+  #toast{position:fixed; z-index:80; left:50%; bottom:24px; transform:translateX(-50%); display:flex; flex-direction:column; gap:8px; align-items:center; pointer-events:none}
+  .toast{background:var(--ink); color:#fff; padding:11px 18px; border-radius:12px; font-size:14px; font-weight:600; box-shadow:0 10px 30px rgba(0,0,0,.25); animation:pop .2s ease}
+  .toast.err{background:var(--danger)}
+  @keyframes pop{from{opacity:0; transform:translateY(8px)} to{opacity:1; transform:none}}
+
+  .loader{display:flex; align-items:center; justify-content:center; padding:60px; color:var(--muted)}
+  .spin{width:26px; height:26px; border:3px solid var(--line); border-top-color:var(--action); border-radius:50%; animation:sp .8s linear infinite; margin-right:12px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+  @media(prefers-reduced-motion:reduce){ *{animation:none !important; transition:none !important} }
+
+  /* ---- rent form extras ---- */
+  .seg{display:inline-flex; background:var(--surface-2); border:1px solid var(--line); border-radius:10px; padding:3px}
+  .seg button{border:0; background:transparent; padding:8px 16px; border-radius:8px; font-weight:600; font-size:13px; color:var(--muted); cursor:pointer}
+  .seg button.on{background:var(--surface); color:var(--text); box-shadow:var(--shadow)}
+  .chkline{display:flex; align-items:center; gap:9px; margin-top:16px; font-size:13.5px; font-weight:600; color:var(--text); cursor:pointer}
+  .chkline input{width:16px; height:16px}
+  .uploader{display:flex; flex-direction:column; gap:8px}
+  .drop{display:flex; align-items:center; gap:9px; border:1px dashed var(--line); border-radius:12px; padding:12px; cursor:pointer; background:var(--surface-2); font-size:13px; color:var(--muted); font-weight:600}
+  .drop:hover{border-color:#C7D0DE; color:var(--text)}
+  .drop svg{width:18px; height:18px; stroke-width:2}
+  .drop input{display:none}
+  .filechip{display:flex; align-items:center; gap:9px; font-size:13px; color:var(--text); background:#E7EDFC; border-radius:10px; padding:7px 11px}
+  .filechip img{width:36px; height:36px; object-fit:cover; border-radius:7px; border:1px solid var(--line)}
+  .filechip button{margin-left:auto; border:0; background:transparent; color:var(--muted); cursor:pointer; font-size:17px; line-height:1}
+  .sigwrap{border:1.5px dashed var(--plate-line); border-radius:12px; background:#fff; position:relative}
+  .sigwrap canvas{width:100%; height:170px; display:block; touch-action:none; border-radius:12px}
+  .sigwrap .sighint{position:absolute; inset:0; display:flex; align-items:center; justify-content:center; color:var(--muted-2); font-size:14px; pointer-events:none}
+  .sigbar{display:flex; justify-content:space-between; align-items:center; margin-top:8px; font-size:12px; color:var(--muted)}
+
+  /* ---- invoice ---- */
+  .invoice-sheet{color:#1b2537}
+  .invoice-sheet .lbl{font-size:11px; font-weight:700; text-transform:uppercase; letter-spacing:.5px; color:var(--muted); margin-bottom:4px}
+  .inv-top{display:flex; justify-content:space-between; gap:20px; flex-wrap:wrap; border-bottom:2px solid var(--ink); padding-bottom:14px; margin-bottom:16px}
+  .inv-brand h2{margin:9px 0 3px; font-size:20px; letter-spacing:-.2px}
+  .inv-brand .muted, .inv-meta .muted{color:var(--muted); font-size:12.5px}
+  .inv-meta{text-align:right}
+  .inv-meta .kind{font-size:20px; font-weight:800; letter-spacing:.5px; color:var(--ink)}
+  .inv-grid{display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-bottom:14px}
+  @media(max-width:520px){ .inv-grid{grid-template-columns:1fr} }
+  table.inv{width:100%; border-collapse:collapse; margin:6px 0 4px}
+  table.inv th{font-size:11px; text-transform:uppercase; letter-spacing:.4px; color:var(--muted); border-bottom:1px solid var(--line); padding:8px 6px; text-align:left}
+  table.inv td{padding:11px 6px; border-bottom:1px solid var(--line)}
+  table.inv .r{text-align:right}
+  .inv-tot{margin-left:auto; width:280px; max-width:100%; margin-top:8px}
+  .inv-tot .line{display:flex; justify-content:space-between; padding:5px 0}
+  .inv-tot .grand{border-top:2px solid var(--ink); margin-top:6px; padding-top:10px; font-weight:800; font-size:17px}
+  .inv-sign{display:flex; gap:24px; justify-content:space-between; margin-top:26px; flex-wrap:wrap}
+  .inv-sign .sigbox{flex:1; min-width:200px}
+  .inv-sign img{max-height:70px; max-width:100%; display:block}
+  .inv-sign .rule{border-top:1px solid var(--ink); margin-top:6px; padding-top:5px; font-size:12px; color:var(--muted)}
+  .inv-foot{margin-top:20px; padding-top:12px; border-top:1px solid var(--line); color:var(--muted); font-size:12px}
+
+  @media print{
+    body>header.topbar, body>.layout, body>nav.bottomnav, #toast{display:none !important}
+    #modal-root .backdrop{position:static; background:none; padding:0; display:block}
+    #modal-root .modal{box-shadow:none; max-width:none; max-height:none; border-radius:0; width:100%}
+    #modal-root .mhead, #modal-root .mfoot{display:none !important}
+    @page{margin:14mm}
+  }
+</style>
+
+<header class="topbar">
+  <div class="brand"><span class="rr">RR</span><span>Car Rental<small>Fleet management · VIC</small></span></div>
+  <span id="previewBadge" class="preview-badge" style="display:none">Demo · sample data (resets on refresh)</span>
+  <span class="loc">
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" width="14" height="14"><path d="M12 21s-7-6.5-7-11a7 7 0 0 1 14 0c0 4.5-7 11-7 11Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+    Arcadia &amp; Campbellfield
+  </span>
+</header>
+
+<div class="layout">
+  <nav class="sidebar" id="sidebar"></nav>
+  <main class="main"><div id="view"><div class="loader"><div class="spin"></div> Loading fleet…</div></div></main>
+</div>
+<nav class="bottomnav" id="bottomnav"></nav>
+<div id="modal-root"></div>
+<div id="toast"></div>
+
+<script>
+/* ======================= data / demo engine ======================= */
+var DEMO_CARS = [{"plate":"1VQ2UN","paymentStatus":"Pay Now","regStatus":"Expired","tacCode":"10","expiryDate":"2026-03-31","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"SEDAN","make":"TOYOTA","model":"COROLL","colour":"BLK","year":"2006","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":202.93,"dailyRate":55,"status":"Available"},{"plate":"1ZE7GF","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"20","expiryDate":"2026-06-01","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"WHI","year":"2023","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":165.81,"dailyRate":85,"status":"Available"},{"plate":"2EZ5PR","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"20","expiryDate":"2026-06-13","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"WHI","year":"2023","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":165.81,"dailyRate":85,"status":"Available"},{"plate":"2AF8RD","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"10","expiryDate":"2026-06-13","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"SEDAN","make":"TOYOTA","model":"CAMRY","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":202.93,"dailyRate":55,"status":"Available"},{"plate":"2BE1PJ","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"10","expiryDate":"2026-06-26","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"CHERY","model":"OMODA","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":202.93,"dailyRate":60,"status":"Available"},{"plate":"2BN8UC","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"20","expiryDate":"2026-06-02","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"BLU","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":165.81,"dailyRate":85,"status":"Available"},{"plate":"2CQ4FH","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"59","expiryDate":"2026-05-31","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"SIL","year":"2025","garagedAddress":"18 SARAH ST, CAMPBELLFIELD VIC 3061, CAMPBELLFIELD, VIC","regFee":343.3,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":932.8,"gst":84.8,"totalRegFees":1276.1,"dailyRate":60,"status":"Available"},{"plate":"2CQ4FG","paymentStatus":"Pay Now","regStatus":"Current","tacCode":"59","expiryDate":"2026-05-31","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"GRN","year":"2025","garagedAddress":"18 SARAH ST, CAMPBELLFIELD VIC 3061, CAMPBELLFIELD, VIC","regFee":343.3,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":932.8,"gst":84.8,"totalRegFees":1276.1,"dailyRate":60,"status":"Available"},{"plate":"1WT8LB","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-07-24","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"SEDAN","make":"HYNDAI","model":"RB","colour":"WHI","year":"2015","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":55,"status":"Available"},{"plate":"1WJ9KE","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-17","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"TOYOTA","model":"COROLL","colour":"WHI","year":"2022","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":60,"status":"Available"},{"plate":"RRAUT0","paymentStatus":"Paid","regStatus":"Current","tacCode":"20","expiryDate":"2026-09-22","regPeriod":"6 months","vehicleType":"Car/Truck","bodyType":"DC UTE","make":"LDV","model":"T60","colour":"GRY","year":"2023","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":171.65,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":154.55,"gst":14.05,"totalRegFees":330.48,"dailyRate":95,"status":"Available"},{"plate":"2DR4ZI","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-20","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":60,"status":"Available"},{"plate":"2AF9EY","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-20","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.91,"dailyRate":60,"status":"Available"},{"plate":"2AN4VD","paymentStatus":"Paid","regStatus":"Current","tacCode":"20","expiryDate":"2026-07-02","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"BLU","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":166.61,"dailyRate":85,"status":"Available"},{"plate":"2AO8VB","paymentStatus":"Paid","regStatus":"Current","tacCode":"20","expiryDate":"2026-07-11","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":166.61,"dailyRate":85,"status":"Available"},{"plate":"2AS8UO","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-09","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"GRN","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.91,"dailyRate":60,"status":"Available"},{"plate":"2AS8UQ","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-09","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"CHERY","model":"OMODA","colour":"SIL","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":60,"status":"Available"},{"plate":"2BJ1LJ","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-08-12","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"CHERY","model":"TIGGO","colour":"BLK","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":60,"status":"Available"},{"plate":"2BJ1LK","paymentStatus":"Paid","regStatus":"Current","tacCode":"20","expiryDate":"2026-08-12","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"LDV","model":"DELIVE","colour":"WHI","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":77.28,"gst":7.03,"totalRegFees":166.61,"dailyRate":85,"status":"Available"},{"plate":"2BV5EL","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2026-07-08","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"CHERY","model":"TIGGO","colour":"RED","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":203.9,"dailyRate":60,"status":"Available"},{"plate":"DKB568","paymentStatus":"Paid","regStatus":"Current","tacCode":"10","expiryDate":"2027-02-07","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"TOYOTA","model":"RAV4","colour":"SIL","year":"2024","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":343.3,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":457.6,"gst":41.6,"totalRegFees":804.74,"dailyRate":60,"status":"Available"},{"plate":"2CQ4FI","paymentStatus":"Paid","regStatus":"Current","tacCode":"59","expiryDate":"2027-05-31","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"BEI","year":"2025","garagedAddress":"18 SARAH ST, CAMPBELLFIELD VIC 3061, CAMPBELLFIELD, VIC","regFee":343.3,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":932.8,"gst":84.8,"totalRegFees":1282.23,"dailyRate":60,"status":"Available"},{"plate":"2CB7UM","paymentStatus":"Locked","regStatus":"Current","tacCode":"10","expiryDate":"2026-05-28","regPeriod":"3 months","vehicleType":"Car/Truck","bodyType":"WAGON","make":"KIA","model":"PICANT","colour":"BLK","year":"2025","garagedAddress":"5 CASTLE DR, ARCADIA","regFee":85.83,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":114.4,"gst":10.4,"totalRegFees":202.93,"dailyRate":60,"status":"Available"},{"plate":"2BR6IT","paymentStatus":"N/A","regStatus":"Current","tacCode":"","expiryDate":"2026-09-16","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"VAN","make":"FUSO","model":"CANTER","colour":"WHI","year":"2025","garagedAddress":"18 SARAH ST, CAMPBELLFIELD VIC 3061, CAMPBELLFIELD, VIC","regFee":0.0,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":0.0,"gst":0.0,"totalRegFees":0.0,"dailyRate":85,"status":"Available"},{"plate":"2EC4FP","paymentStatus":"N/A","regStatus":"Current","tacCode":"","expiryDate":"2027-02-11","regPeriod":"12 months","vehicleType":"Car/Truck","bodyType":"SEDAN","make":"TOYOTA","model":"COROLL","colour":"WHI","year":"2026","garagedAddress":"18 SARAH ST, CAMPBELLFIELD VIC 3061, CAMPBELLFIELD, VIC","regFee":0.0,"hvRegFee":0.0,"hvRoadFee":0.0,"tacCharge":0.0,"gst":0.0,"totalRegFees":0.0,"dailyRate":55,"status":"Available"}];
+
+var HAS_GAS = (typeof google !== 'undefined') && google.script && google.script.run;
+
+/* in-memory demo store (used when opened as a plain file, before deploying) */
+var Demo = (function(){
+  var cars = JSON.parse(JSON.stringify(DEMO_CARS));
+  var rentals = [];
+  function stats(){
+    var s={total:cars.length,available:0,rented:0,maintenance:0,expiringSoon:0,activeRentals:0,activeRevenue:0};
+    var soon=new Date(Date.now()+30*864e5);
+    cars.forEach(function(c){
+      var st=(c.status||'Available').toLowerCase();
+      if(st==='rented')s.rented++; else if(st==='maintenance')s.maintenance++; else s.available++;
+      var d=c.expiryDate?new Date(c.expiryDate):null; if(d&&!isNaN(d)&&d<=soon)s.expiringSoon++;
+    });
+    rentals.forEach(function(r){ if((r.status||'').toLowerCase()==='active'){s.activeRentals++; s.activeRevenue+=Number(r.totalAmount)||0;} });
+    return s;
+  }
+  function boot(){return Promise.resolve({cars:JSON.parse(JSON.stringify(cars)),rentals:JSON.parse(JSON.stringify(rentals)),stats:stats()});}
+  return {
+    getBootstrap:boot,
+    addCar:function(car){
+      var p=String(car.plate||'').trim().toUpperCase();
+      if(!p) return Promise.reject({message:'Plate number is required.'});
+      if(cars.some(function(c){return c.plate.toUpperCase()===p;})) return Promise.reject({message:'Plate '+p+' already exists.'});
+      car.plate=p; if(!car.status)car.status='Available'; cars.push(car); return boot();
+    },
+    updateCar:function(plate,car){
+      var c=cars.find(function(x){return x.plate.toUpperCase()===String(plate).toUpperCase();});
+      if(!c) return Promise.reject({message:'Car not found.'});
+      Object.keys(car).forEach(function(k){ if(k!=='plate') c[k]=car[k]; }); return boot();
+    },
+    deleteCar:function(plate){ cars=cars.filter(function(c){return c.plate.toUpperCase()!==String(plate).toUpperCase();}); return boot(); },
+    rentCar:function(r){
+      var c=cars.find(function(x){return x.plate.toUpperCase()===String(r.plate).toUpperCase();});
+      if(!c) return Promise.reject({message:'Car not found.'});
+      if((c.status||'').toLowerCase()==='rented') return Promise.reject({message:c.plate+' is already rented.'});
+      var basis=r.basis||'Daily', rate=Number(r.rate)||Number(c.dailyRate)||0, units=Number(r.units)||1, sub=rate*units;
+      var total=(r.totalAmount!=null&&r.totalAmount!=='')?Number(r.totalAmount):sub;
+      var gstIncluded=Math.round((total-total/1.1)*100)/100;
+      rentals.push({id:'R-'+Date.now(),plate:c.plate,customerName:r.customerName||'',customerPhone:r.customerPhone||'',
+        customerEmail:r.customerEmail||'',pickupDate:r.pickupDate||'',expectedReturn:r.expectedReturn||'',actualReturn:'',
+        basis:basis,rate:rate,units:units,totalAmount:total,gstIncluded:gstIncluded,status:'Active',notes:r.notes||'',
+        signature:r.signature||'',licenceFile:r.licenceFile||'',passportFile:r.passportFile||'',
+        createdAt:new Date().toISOString().slice(0,16).replace('T',' ')});
+      c.status='Rented'; return boot();
+    },
+    returnCar:function(id){
+      var r=rentals.find(function(x){return x.id===id;}); if(!r) return Promise.reject({message:'Rental not found.'});
+      r.status='Completed'; r.actualReturn=new Date().toISOString().slice(0,10);
+      var c=cars.find(function(x){return x.plate.toUpperCase()===r.plate.toUpperCase();}); if(c)c.status='Available';
+      return boot();
+    }
+  };
+})();
+
+/* unified call: real backend when deployed, demo engine otherwise */
+function call(method){
+  var args=[].slice.call(arguments,1);
+  if(HAS_GAS){
+    return new Promise(function(res,rej){
+      var runner=google.script.run.withSuccessHandler(res).withFailureHandler(function(e){rej(e||{message:'Something went wrong.'});});
+      runner[method].apply(runner,args);
+    });
+  }
+  return Demo[method].apply(Demo,args);
+}
+
+/* ======================= app state ======================= */
+var state={cars:[],rentals:[],stats:{},view:'dashboard',fleetQuery:'',fleetStatus:'all',fleetBody:'all',rentalTab:'active'};
+/* Business details for invoices — edit these. Add your ABN to switch invoices to "Tax Invoice" with a GST line. */
+var CONFIG={ business:'RR Car Rental', abn:'', gstRate:0.10, address:'5 Castle Dr, Arcadia VIC 3078', phone:'', email:'' };
+var SESSION_FILES={};  /* holds this session's signature/ID data URLs so the invoice can show them inline */
+
+var money=new Intl.NumberFormat('en-AU',{style:'currency',currency:'AUD'});
+function $(s,r){return (r||document).querySelector(s);}
+function esc(v){return String(v==null?'':v).replace(/[&<>"']/g,function(c){return{'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c];});}
+function fdate(s){ if(!s) return '—'; var d=new Date(s); if(isNaN(d)) return esc(s); return d.toLocaleDateString('en-AU',{day:'2-digit',month:'short',year:'numeric'}); }
+function daysBetween(a,b){ var d1=new Date(a),d2=new Date(b); if(isNaN(d1)||isNaN(d2))return 0; return Math.max(1,Math.round((d2-d1)/864e5)); }
+function statusClass(s){s=(s||'available').toLowerCase(); return ['available','rented','maintenance'].indexOf(s)>=0?s:'available';}
+function titleCase(s){return String(s||'').toLowerCase().replace(/\b\w/g,function(m){return m.toUpperCase();});}
+
+function regBadge(c){
+  if(!c.expiryDate) return '';
+  var d=new Date(c.expiryDate), now=new Date();
+  if(isNaN(d)) return '';
+  if(d<now || (c.regStatus||'').toLowerCase()==='expired') return '<span class="tag expired">Rego expired</span>';
+  if(d<=new Date(Date.now()+30*864e5)) return '<span class="tag soon">Rego due soon</span>';
+  return '';
+}
+function vname(c){ return titleCase(c.make)+' '+titleCase(c.model)+(c.year?' · '+c.year:''); }
+
+function rentUnits(basis,pickup,ret){ if(!pickup||!ret) return 0; var d=daysBetween(pickup,ret); return (String(basis).toLowerCase()==='weekly')?Math.max(1,Math.ceil(d/7)):d; }
+function rentRate(r){ return Number(r.rate!=null?r.rate:r.dailyRate)||0; }
+function rentUnitsOf(r){ return Number(r.units!=null?r.units:r.days)||0; }
+function sigFor(r){ return (SESSION_FILES[r.id]&&SESSION_FILES[r.id].signature)||r.signature||''; }
+function licFor(r){ return (SESSION_FILES[r.id]&&SESSION_FILES[r.id].licence)||r.licenceFile||''; }
+function pasFor(r){ return (SESSION_FILES[r.id]&&SESSION_FILES[r.id].passport)||r.passportFile||''; }
+function fileLink(val,label){ if(!val) return '<span style="color:var(--muted-2)">Not provided</span>'; return '<a class="btn ghost sm" style="padding:4px 9px" href="'+val+'" target="_blank" rel="noopener">'+label+' \u2197</a>'; }
+function sigCell(r){ var s=sigFor(r); if(!s) return '<span style="color:var(--muted-2)">Not signed</span>'; return (String(s).indexOf('data:image')===0)?'<img src="'+s+'" alt="signature" style="max-height:44px;background:#fff;border:1px solid var(--line);border-radius:6px;padding:2px">':fileLink(s,'View signature'); }
+
+function initSignaturePad(canvas,hint){
+  if(!canvas) return {clear:function(){},isEmpty:function(){return true;},toDataURL:function(){return '';}};
+  var ctx=canvas.getContext('2d'), drawing=false, empty=true, last=null;
+  function fit(){ var r=canvas.getBoundingClientRect(), dpr=window.devicePixelRatio||1; if(!r.width) return;
+    canvas.width=Math.round(r.width*dpr); canvas.height=Math.round(r.height*dpr);
+    ctx.setTransform(dpr,0,0,dpr,0,0); ctx.lineWidth=2.2; ctx.lineCap='round'; ctx.lineJoin='round'; ctx.strokeStyle='#16233B'; }
+  setTimeout(fit,30); window.addEventListener('resize',fit);
+  function pt(e){ var r=canvas.getBoundingClientRect(); return {x:e.clientX-r.left,y:e.clientY-r.top}; }
+  function down(e){ drawing=true; last=pt(e); if(hint)hint.style.display='none'; try{canvas.setPointerCapture(e.pointerId);}catch(_){} }
+  function move(e){ if(!drawing)return; e.preventDefault(); var p=pt(e); ctx.beginPath(); ctx.moveTo(last.x,last.y); ctx.lineTo(p.x,p.y); ctx.stroke(); last=p; empty=false; }
+  function up(){ drawing=false; }
+  canvas.addEventListener('pointerdown',down); canvas.addEventListener('pointermove',move);
+  canvas.addEventListener('pointerup',up); canvas.addEventListener('pointerleave',up);
+  return { clear:function(){ ctx.setTransform(1,0,0,1,0,0); ctx.clearRect(0,0,canvas.width,canvas.height); fit(); empty=true; if(hint)hint.style.display=''; },
+    isEmpty:function(){return empty;}, toDataURL:function(){return empty?'':canvas.toDataURL('image/png');} };
+}
+
+function readCompressed(file,cb){
+  if(!file){ cb(''); return; }
+  var fr=new FileReader();
+  if(String(file.type).indexOf('image')<0){ fr.onload=function(){ cb(fr.result); }; fr.readAsDataURL(file); return; }
+  fr.onload=function(){ var img=new Image();
+    img.onload=function(){ var max=1400, sc=Math.min(1,max/Math.max(img.width,img.height));
+      var cv=document.createElement('canvas'); cv.width=Math.max(1,Math.round(img.width*sc)); cv.height=Math.max(1,Math.round(img.height*sc));
+      cv.getContext('2d').drawImage(img,0,0,cv.width,cv.height); cb(cv.toDataURL('image/jpeg',0.72)); };
+    img.onerror=function(){ cb(fr.result); }; img.src=fr.result; };
+  fr.readAsDataURL(file);
+}
+
+/* ======================= icons ======================= */
+var I={
+  dash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>',
+  fleet:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13"/><path d="M5 13h14v4a1 1 0 0 1-1 1h-1a1 1 0 0 1-1-1v-1H8v1a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1v-4Z"/><circle cx="7.5" cy="15.5" r=".6"/><circle cx="16.5" cy="15.5" r=".6"/></svg>',
+  rent:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h12l3 4v5h-2"/><path d="M4 7v9h2"/><circle cx="8" cy="17" r="2"/><circle cx="17" cy="17" r="2"/><path d="M10 17h5"/></svg>',
+  key:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="8" cy="8" r="4"/><path d="M11 11l8 8"/><path d="M17 17l2-2"/><path d="M14 14l2-2"/></svg>',
+  plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 5v14M5 12h14"/></svg>',
+  search:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4-4"/></svg>',
+  edit:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 20h4L18 10l-4-4L4 16v4Z"/><path d="M13.5 6.5l4 4"/></svg>',
+  trash:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M4 7h16M9 7V5h6v2M6 7l1 13h10l1-13"/></svg>',
+  warn:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 3 2 20h20L12 3Z"/><path d="M12 9v5M12 17h.01"/></svg>',
+  car:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M5 13l1.5-4.5A2 2 0 0 1 8.4 7h7.2a2 2 0 0 1 1.9 1.5L19 13"/><path d="M5 13h14v4H5z"/></svg>',
+  upload:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M12 15V4M8 8l4-4 4 4"/><path d="M5 15v3a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-3"/></svg>',
+  printer:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M7 8V3h10v5"/><path d="M6 18H5a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-1"/><rect x="7" y="14" width="10" height="7" rx="1"/></svg>',
+  invoice:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"><path d="M6 3h9l3 3v15H6z"/><path d="M9 8h6M9 12h6M9 16h4"/></svg>'
+};
+
+/* ======================= nav ======================= */
+var NAV=[['dashboard','Dashboard',I.dash],['fleet','Fleet',I.fleet],['rent','Rent a car',I.rent],['rentals','Rentals',I.key]];
+function renderNav(){
+  $('#sidebar').innerHTML = NAV.map(function(n){
+    return '<button class="navbtn '+(state.view===n[0]?'on':'')+'" data-nav="'+n[0]+'">'+n[2]+'<span>'+n[1]+'</span></button>';
+  }).join('') + '<div class="hint">The Google Sheet is your live database. Edits here save straight to it.</div>';
+  $('#bottomnav').innerHTML = NAV.map(function(n){
+    return '<button class="bnb '+(state.view===n[0]?'on':'')+'" data-nav="'+n[0]+'">'+n[2]+'<span>'+n[1].split(' ')[0]+'</span></button>';
+  }).join('');
+}
+
+/* ======================= views ======================= */
+function setView(v){ state.view=v; renderNav(); render(); window.scrollTo(0,0); }
+
+function render(){
+  var el=$('#view');
+  if(state.view==='dashboard') el.innerHTML=viewDashboard();
+  else if(state.view==='fleet') el.innerHTML=viewFleet();
+  else if(state.view==='rent') el.innerHTML=viewRent(state.rentPlate);
+  else if(state.view==='rentals') el.innerHTML=viewRentals();
+  wire();
+}
+
+function viewDashboard(){
+  var s=state.stats;
+  var pct = s.total? Math.round(s.available/s.total*100):0;
+  var rentedCars = state.rentals.filter(function(r){return (r.status||'').toLowerCase()==='active';});
+  var expiring = state.cars.filter(function(c){ var d=c.expiryDate?new Date(c.expiryDate):null; return d&&!isNaN(d)&&d<=new Date(Date.now()+30*864e5); })
+    .sort(function(a,b){return new Date(a.expiryDate)-new Date(b.expiryDate);});
+  var today=new Date().toLocaleDateString('en-AU',{weekday:'long',day:'numeric',month:'long'});
+
+  var h='<div class="page-head"><div><h1>Dashboard</h1><p>'+today+'</p></div>'+
+        '<button class="btn primary" data-nav="rent">'+I.plus+' Rent a car</button></div>';
+
+  h+='<div class="statgrid">'+
+     '<div class="stat"><div class="lbl">Total fleet</div><div class="num">'+s.total+'</div><div class="sub">vehicles registered</div></div>'+
+     '<div class="stat avail"><div class="lbl">Available now</div><div class="num">'+s.available+'</div><div class="bar"><i style="width:'+pct+'%"></i></div></div>'+
+     '<div class="stat rented"><div class="lbl">On hire</div><div class="num">'+s.rented+'</div><div class="sub">'+money.format(s.activeRevenue)+' active revenue</div></div>'+
+     '<div class="stat"><div class="lbl">Maintenance</div><div class="num">'+s.maintenance+'</div><div class="sub">off the road</div></div>'+
+     '</div>';
+
+  if(expiring.length){
+    h+='<div class="callout warn">'+I.warn+'<div><strong>'+expiring.length+' vehicle'+(expiring.length>1?'s':'')+' need rego attention</strong><br>'+
+       expiring.slice(0,4).map(function(c){return '<span class="plate" style="margin:4px 6px 0 0">'+esc(c.plate)+'</span> '+fdate(c.expiryDate);}).join(' ')+
+       (expiring.length>4?' <span style="opacity:.7">+ '+(expiring.length-4)+' more</span>':'')+'</div></div>';
+  }
+
+  h+='<div class="section-title">Currently on hire</div>';
+  if(!rentedCars.length){
+    h+='<div class="card empty">'+I.car+'<div><strong>No vehicles are out right now.</strong><br>Every available car is ready to hire.</div></div>';
+  }else{
+    h+='<div class="card rows">'+rentedCars.map(function(r){
+      var c=carByPlate(r.plate)||{};
+      return '<div class="row"><span class="plate">'+esc(r.plate)+'</span>'+
+        '<div class="grow"><div class="who">'+esc(r.customerName||'—')+'</div><div class="sub">'+esc(vname(c))+' · back '+fdate(r.expectedReturn)+'</div></div>'+
+        '<span class="amt">'+money.format(r.totalAmount||0)+'</span>'+
+        '<button class="btn sm" data-return="'+esc(r.id)+'">Return</button></div>';
+    }).join('')+'</div>';
+  }
+  return h;
+}
+
+function viewFleet(){
+  var h='<div class="page-head"><div><h1>Fleet</h1><p>'+state.cars.length+' vehicles · tap a card to edit or hire</p></div>'+
+        '<button class="btn primary" data-add-car>'+I.plus+' Add car</button></div>';
+  h+='<div class="toolbar">'+
+     '<div class="search">'+I.search+'<input id="q" placeholder="Search plate, make, model…" value="'+esc(state.fleetQuery)+'"></div>'+
+     '<select class="filter" id="fStatus"><option value="all">All statuses</option><option value="available">Available</option><option value="rented">On hire</option><option value="maintenance">Maintenance</option></select>'+
+     '<select class="filter" id="fBody"><option value="all">All body types</option>'+
+       uniqueBodies().map(function(b){return '<option value="'+esc(b)+'">'+titleCase(b)+'</option>';}).join('')+'</select>'+
+     '</div>';
+
+  var list=filteredCars();
+  if(!list.length){ h+='<div class="card empty">'+I.search+'<div><strong>No vehicles match.</strong><br>Try clearing the search or filters.</div></div>'; return h; }
+
+  h+='<div class="fleet">'+list.map(function(c){
+    var st=statusClass(c.status), avail=st==='available';
+    return '<div class="card vehicle">'+
+      '<div class="top"><span class="plate">'+esc(c.plate)+'</span><span class="pill '+st+'">'+titleCase(c.status||'Available')+'</span></div>'+
+      '<div><div class="name">'+esc(titleCase(c.make)+' '+titleCase(c.model))+'</div>'+
+      '<div class="spec"><span class="chip">'+esc(titleCase(c.bodyType||'—'))+'</span><span class="chip">'+esc(c.year||'—')+'</span><span class="chip">'+esc(titleCase(colourName(c.colour)))+'</span></div></div>'+
+      (regBadge(c)?'<div>'+regBadge(c)+'</div>':'')+
+      '<div class="foot"><div class="rate">'+money.format(c.dailyRate||0)+'<small>/day</small></div>'+
+      '<div class="acts">'+
+        (avail?'<button class="btn primary sm" data-rent="'+esc(c.plate)+'">Hire</button>':'')+
+        '<button class="btn ghost sm" data-view-car="'+esc(c.plate)+'" title="Details">'+I.edit+'</button>'+
+        '<button class="btn ghost sm" data-del-car="'+esc(c.plate)+'" title="Delete">'+I.trash+'</button>'+
+      '</div></div></div>';
+  }).join('')+'</div>';
+  return h;
+}
+
+function viewRent(preselect){
+  var avail=state.cars.filter(function(c){return statusClass(c.status)==='available';});
+  var h='<div class="page-head"><div><h1>Rent a car</h1><p>Create a new hire agreement</p></div></div>';
+  if(!avail.length){ return h+'<div class="card empty">'+I.car+'<div><strong>No cars are available to hire.</strong><br>Return a vehicle or free one up in Fleet.</div></div>'; }
+  var today=new Date().toISOString().slice(0,10);
+  function uploader(kind,label){
+    return '<div class="field"><label>'+label+'</label><div class="uploader">'+
+      '<label class="drop">'+I.upload+' <span>Upload or take a photo</span><input type="file" accept="image/*,application/pdf" capture="environment" data-file="'+kind+'"></label>'+
+      '<div id="'+kind+'Prev"></div></div></div>';
+  }
+  h+='<div class="card" style="padding:20px;max-width:680px"><form id="rentForm">'+
+     '<div class="grid">'+
+       '<div class="field full"><label>Vehicle</label><select name="plate" id="rPlate" required>'+
+         avail.map(function(c){return '<option value="'+esc(c.plate)+'" data-rate="'+(c.dailyRate||0)+'" '+(c.plate===preselect?'selected':'')+'>'+esc(c.plate+'  \u00b7  '+titleCase(c.make)+' '+titleCase(c.model)+'  \u00b7  '+money.format(c.dailyRate||0)+'/day')+'</option>';}).join('')+
+       '</select></div>'+
+       '<div class="field"><label>Rate basis</label><div class="seg" id="basisSeg"><button type="button" class="on" data-basis="Daily">Daily</button><button type="button" data-basis="Weekly">Weekly</button></div><input type="hidden" name="basis" value="Daily"></div>'+
+       '<div class="field"><label id="rateLbl">Rate ($/day)</label><input name="rate" type="number" min="0" step="1" required></div>'+
+       '<div class="field"><label>Customer name</label><input name="customerName" required placeholder="Full name"></div>'+
+       '<div class="field"><label>Phone</label><input name="customerPhone" placeholder="04__ ___ ___"></div>'+
+       '<div class="field full"><label>Email</label><input name="customerEmail" type="email" placeholder="name@email.com"></div>'+
+       '<div class="field"><label>Pickup date</label><input name="pickupDate" type="date" value="'+today+'" required></div>'+
+       '<div class="field"><label>Expected return</label><input name="expectedReturn" type="date" required></div>'+
+       '<div class="field full"><label>Notes</label><textarea name="notes" placeholder="Bond, extras, licence no.\u2026"></textarea></div>'+
+     '</div>'+
+     '<label class="chkline"><input type="checkbox" id="ovr"> Set a custom total (override the calculation)</label>'+
+     '<div id="ovrWrap" style="display:none"><div class="field" style="max-width:240px;margin-top:10px"><label>Custom total (AUD)</label><input name="overrideTotal" type="number" min="0" step="0.01"></div></div>'+
+     '<div class="section-title" style="margin:16px 2px 10px">Customer ID <span style="font-weight:500;text-transform:none;letter-spacing:0;color:var(--muted-2)">\u2014 kept on file, not shown on the invoice</span></div>'+
+     '<div class="grid">'+uploader('licence','Driver licence')+uploader('passport','Passport')+'</div>'+
+     '<div class="section-title" style="margin:16px 2px 8px">Signature</div>'+
+     '<div class="sigwrap"><canvas id="sigPad"></canvas><div class="sighint" id="sigHint">Sign here</div></div>'+
+     '<div class="sigbar"><span>Customer signs to confirm the hire agreement.</span><button type="button" class="btn ghost sm" id="sigClear">Clear</button></div>'+
+     '<div class="summ"><div><div style="font-size:12px;color:var(--muted);font-weight:600"><span id="rUnits">0</span> <span id="rUnitWord">day(s)</span> @ <span id="rRateOut">$0</span></div></div><div class="big" id="rTotal">$0.00</div></div>'+
+     '<div style="display:flex;gap:10px;justify-content:flex-end;margin-top:16px"><button type="button" class="btn" data-nav="fleet">Cancel</button><button type="submit" class="btn primary">'+I.key+' Confirm &amp; sign</button></div>'+
+     '</form></div>';
+  return h;
+}
+
+function viewRentals(){
+  var active=state.rentals.filter(function(r){return (r.status||'').toLowerCase()==='active';});
+  var done=state.rentals.filter(function(r){return (r.status||'').toLowerCase()!=='active';});
+  var list = state.rentalTab==='active'?active:done;
+  var h='<div class="page-head"><div><h1>Rentals</h1><p>Hire history, returns and invoices</p></div></div>';
+  h+='<div class="tabs"><button class="'+(state.rentalTab==='active'?'on':'')+'" data-rtab="active">Active ('+active.length+')</button>'+
+     '<button class="'+(state.rentalTab==='completed'?'on':'')+'" data-rtab="completed">Completed ('+done.length+')</button></div>';
+  if(!list.length){ return h+'<div class="card empty">'+I.key+'<div><strong>No '+state.rentalTab+' rentals.</strong><br>'+(state.rentalTab==='active'?'Start one from Rent a car.':'Returned hires will appear here.')+'</div></div>'; }
+  h+='<div class="card rows">'+list.slice().reverse().map(function(r){
+    var c=carByPlate(r.plate)||{};
+    return '<div class="row" data-view-rental="'+esc(r.id)+'" style="cursor:pointer">'+
+      '<span class="plate">'+esc(r.plate)+'</span>'+
+      '<div class="grow"><div class="who">'+esc(r.customerName||'\u2014')+'</div>'+
+      '<div class="sub">'+esc(vname(c))+' \u00b7 '+fdate(r.pickupDate)+' \u2192 '+fdate(r.actualReturn||r.expectedReturn)+'</div></div>'+
+      '<span class="amt">'+money.format(r.totalAmount||0)+'</span>'+
+      '<span class="pill '+((r.status||'').toLowerCase())+'">'+titleCase(r.status)+'</span>'+
+      (state.rentalTab==='active'?'<button class="btn sm" data-return="'+esc(r.id)+'">Return</button>':'')+
+      '<button class="btn ghost sm" data-invoice="'+esc(r.id)+'" title="Invoice">'+I.invoice+'</button>'+
+      '</div>';
+  }).join('')+'</div>';
+  return h;
+}
+
+/* ======================= helpers on state ======================= */
+function carByPlate(p){ return state.cars.find(function(c){return c.plate.toUpperCase()===String(p).toUpperCase();}); }
+function uniqueBodies(){ var s={}; state.cars.forEach(function(c){if(c.bodyType)s[c.bodyType]=1;}); return Object.keys(s).sort(); }
+function colourName(c){ var m={BLK:'Black',WHI:'White',BLU:'Blue',SIL:'Silver',GRN:'Green',GRY:'Grey',RED:'Red',BEI:'Beige'}; return m[c]||c||'—'; }
+function filteredCars(){
+  var q=state.fleetQuery.toLowerCase();
+  return state.cars.filter(function(c){
+    if(state.fleetStatus!=='all' && statusClass(c.status)!==state.fleetStatus) return false;
+    if(state.fleetBody!=='all' && c.bodyType!==state.fleetBody) return false;
+    if(q){ var hay=(c.plate+' '+c.make+' '+c.model+' '+c.colour+' '+c.year).toLowerCase(); if(hay.indexOf(q)<0) return false; }
+    return true;
+  });
+}
+
+/* ======================= wiring ======================= */
+function wire(){
+  var q=$('#q'); if(q){ q.oninput=function(){state.fleetQuery=q.value; rerenderFleetList();}; }
+  var fs=$('#fStatus'); if(fs){ fs.value=state.fleetStatus; fs.onchange=function(){state.fleetStatus=fs.value; rerenderFleetList();}; }
+  var fb=$('#fBody'); if(fb){ fb.value=state.fleetBody; fb.onchange=function(){state.fleetBody=fb.value; rerenderFleetList();}; }
+
+  var rf=$('#rentForm'); if(rf){ setupRentForm(rf); }
+}
+function rerenderFleetList(){ /* re-render only fleet body to keep search focus smooth */
+  if(state.view!=='fleet') return;
+  var scrollY=window.scrollY; render();
+  var q=$('#q'); if(q){ q.focus(); q.setSelectionRange(q.value.length,q.value.length); }
+  window.scrollTo(0,scrollY);
+}
+
+function setupRentForm(form){
+  var pad=initSignaturePad(document.getElementById('sigPad'), document.getElementById('sigHint'));
+  form._sig=pad; form._files={licence:'',passport:''};
+  function carRate(){ var s=form.plate.options[form.plate.selectedIndex]; return s?Number(s.getAttribute('data-rate'))||0:0; }
+  function isWeekly(){ return form.basis.value==='Weekly'; }
+  function syncRate(){ var wk=isWeekly();
+    var lbl=document.getElementById('rateLbl'); if(lbl)lbl.textContent='Rate ($/'+(wk?'week':'day')+')';
+    var uw=document.getElementById('rUnitWord'); if(uw)uw.textContent=wk?'week(s)':'day(s)';
+    if(!form.rate.dataset.touched){ form.rate.value = wk? carRate()*7 : carRate(); } }
+  function units(){ return rentUnits(form.basis.value, form.pickupDate.value, form.expectedReturn.value); }
+  function recalc(){ var u=units(), rate=Number(form.rate.value)||0, sub=rate*u;
+    var ovr=document.getElementById('ovr').checked; var total=ovr?(Number(form.overrideTotal.value)||0):sub;
+    document.getElementById('rUnits').textContent=u; document.getElementById('rRateOut').textContent=money.format(rate); document.getElementById('rTotal').textContent=money.format(total); }
+  document.getElementById('basisSeg').addEventListener('click',function(e){ var b=e.target.closest('[data-basis]'); if(!b)return;
+    Array.prototype.forEach.call(this.children,function(x){x.classList.remove('on');}); b.classList.add('on');
+    form.basis.value=b.getAttribute('data-basis'); syncRate(); recalc(); });
+  form.rate.addEventListener('input',function(){ form.rate.dataset.touched='1'; recalc(); });
+  form.plate.onchange=function(){ if(!form.rate.dataset.touched) syncRate(); recalc(); };
+  form.pickupDate.onchange=recalc; form.expectedReturn.onchange=recalc;
+  document.getElementById('ovr').onchange=function(){ document.getElementById('ovrWrap').style.display=this.checked?'':'none'; recalc(); };
+  form.overrideTotal.addEventListener('input',recalc);
+  document.getElementById('sigClear').onclick=function(){ pad.clear(); };
+  Array.prototype.forEach.call(form.querySelectorAll('[data-file]'),function(inp){
+    inp.onchange=function(){ var f=inp.files&&inp.files[0], kind=inp.getAttribute('data-file'); var prev=document.getElementById(kind+'Prev');
+      if(!f){ form._files[kind]=''; if(prev)prev.innerHTML=''; return; }
+      if(f.size>8*1024*1024){ toast('That file is over 8MB \u2014 please use a smaller photo','err'); inp.value=''; return; }
+      readCompressed(f,function(d){ form._files[kind]=d;
+        var thumb=(String(d).indexOf('data:image')===0)?'<img src="'+d+'">':'';
+        if(prev){ prev.innerHTML='<div class="filechip">'+thumb+'<span>'+esc(f.name)+'</span><button type="button">\u00d7</button></div>';
+          prev.querySelector('button').onclick=function(){ form._files[kind]=''; inp.value=''; prev.innerHTML=''; }; } }); };
+  });
+  if(!form.expectedReturn.value){ var t=new Date(Date.now()+864e5); form.expectedReturn.value=t.toISOString().slice(0,10); }
+  syncRate(); recalc();
+  form.onsubmit=function(e){ e.preventDefault();
+    if(!form.customerName.value.trim()){ toast('Enter a customer name','err'); return; }
+    var u=units(), rate=Number(form.rate.value)||0, sub=rate*u;
+    if(!u){ toast('Check the pickup and return dates','err'); return; }
+    var ovr=document.getElementById('ovr').checked; var total=ovr?(Number(form.overrideTotal.value)||0):sub;
+    var sig=pad.isEmpty()?'':pad.toDataURL();
+    var payload={ plate:form.plate.value, customerName:form.customerName.value.trim(), customerPhone:form.customerPhone.value.trim(),
+      customerEmail:form.customerEmail.value.trim(), pickupDate:form.pickupDate.value, expectedReturn:form.expectedReturn.value,
+      basis:form.basis.value, rate:rate, units:u, totalAmount:total, notes:form.notes.value.trim(),
+      signature:sig, licenceFile:form._files.licence, passportFile:form._files.passport };
+    busy(true);
+    call('rentCar',payload).then(function(b){ applyBoot(b); busy(false);
+      var nr=state.rentals.filter(function(x){return x.plate.toUpperCase()===payload.plate.toUpperCase()&&(x.status||'').toLowerCase()==='active';})
+        .sort(function(a,z){return String(z.createdAt||'').localeCompare(String(a.createdAt||''));})[0];
+      if(nr){ SESSION_FILES[nr.id]={signature:sig,licence:payload.licenceFile,passport:payload.passportFile}; }
+      toast('Hired '+payload.plate+' to '+payload.customerName);
+      state.rentPlate=null; state.view='rentals'; state.rentalTab='active'; renderNav(); render();
+      if(nr) openInvoice(nr.id);
+    }).catch(function(e){ busy(false); toast((e&&e.message)||'Could not create hire','err'); });
+  };
+}
+
+/* ======================= actions (delegated) ======================= */
+document.addEventListener('click',function(e){
+  var t=e.target.closest('[data-nav],[data-add-car],[data-rent],[data-view-car],[data-del-car],[data-return],[data-rtab],[data-view-rental],[data-invoice]');
+  if(!t) return;
+  if(t.dataset.nav){ if(t.dataset.nav==='rent') state.rentPlate=null; setView(t.dataset.nav); return; }
+  if(t.hasAttribute('data-add-car')){ openCarForm(); return; }
+  if(t.dataset.rent){ state.rentPlate=t.dataset.rent; setView('rent'); return; }
+  if(t.dataset.viewCar){ openCarForm(carByPlate(t.dataset.viewCar)); return; }
+  if(t.dataset.delCar){ confirmDelete(t.dataset.delCar); return; }
+  if(t.dataset.invoice){ e.stopPropagation(); openInvoice(t.dataset.invoice); return; }
+  if(t.dataset.return){ e.stopPropagation(); doReturn(t.dataset.return); return; }
+  if(t.dataset.rtab){ state.rentalTab=t.dataset.rtab; render(); return; }
+  if(t.dataset.viewRental){ openRentalDetail(t.dataset.viewRental); return; }
+});
+
+function doReturn(id){
+  var r=state.rentals.find(function(x){return x.id===id;}); if(!r) return;
+  busy(true);
+  call('returnCar',id).then(function(b){ applyBoot(b); busy(false); toast(r.plate+' returned · now available'); render(); })
+    .catch(function(e){ busy(false); toast(e.message||'Could not return','err'); });
+}
+
+/* ======================= modals ======================= */
+function openModal(html){
+  var root=$('#modal-root');
+  root.innerHTML='<div class="backdrop"><div class="modal" role="dialog" aria-modal="true">'+html+'</div></div>';
+  var bd=$('.backdrop',root);
+  bd.addEventListener('click',function(e){ if(e.target===bd) closeModal(); });
+  document.addEventListener('keydown',escClose);
+}
+function escClose(e){ if(e.key==='Escape') closeModal(); }
+function closeModal(){ $('#modal-root').innerHTML=''; document.removeEventListener('keydown',escClose); }
+
+var BODY_TYPES=['SEDAN','WAGON','VAN','DC UTE','HATCH','SUV','UTE','TRUCK'];
+var STATUSES=['Available','Rented','Maintenance'];
+
+function openCarForm(car){
+  var edit=!!car; car=car||{};
+  function inp(name,label,val,type){ return '<div class="field"><label>'+label+'</label><input name="'+name+'" type="'+(type||'text')+'" value="'+esc(val==null?'':val)+'"></div>'; }
+  var bodyOpts=BODY_TYPES.concat(car.bodyType&&BODY_TYPES.indexOf(car.bodyType)<0?[car.bodyType]:[])
+    .map(function(b){return '<option '+(car.bodyType===b?'selected':'')+'>'+esc(b)+'</option>';}).join('');
+  var statusOpts=STATUSES.map(function(s){return '<option '+((car.status||'Available')===s?'selected':'')+'>'+s+'</option>';}).join('');
+
+  var html='<div class="mhead"><h3>'+(edit?'Edit vehicle':'Add vehicle')+'</h3><button class="x" data-close>&times;</button></div>'+
+    '<div class="mbody"><form id="carForm"><div class="grid">'+
+      '<div class="field"><label>Plate number</label><input name="plate" value="'+esc(car.plate||'')+'" '+(edit?'readonly':'required placeholder="e.g. 1AB2CD"')+' style="font-family:\'Roboto Mono\',monospace;font-weight:700;letter-spacing:.1em;text-transform:uppercase"></div>'+
+      '<div class="field"><label>Status</label><select name="status">'+statusOpts+'</select></div>'+
+      inp('make','Make',car.make)+inp('model','Model',car.model)+
+      inp('year','Year',car.year)+
+      '<div class="field"><label>Body type</label><select name="bodyType">'+bodyOpts+'</select></div>'+
+      inp('colour','Colour',car.colour)+
+      '<div class="field"><label>Daily rate (AUD)</label><input name="dailyRate" type="number" min="0" step="1" value="'+esc(car.dailyRate||'')+'" placeholder="60"></div>'+
+      '<div class="field full"><label>Garaged address</label><input name="garagedAddress" value="'+esc(car.garagedAddress||'')+'"></div>'+
+      '</div>'+
+      '<details class="collapse"'+(edit?'':'')+'><summary>Registration &amp; fees (optional)</summary><div class="body"><div class="grid">'+
+        '<div class="field"><label>Registration status</label><input name="regStatus" value="'+esc(car.regStatus||'')+'"></div>'+
+        '<div class="field"><label>Payment status</label><input name="paymentStatus" value="'+esc(car.paymentStatus||'')+'"></div>'+
+        '<div class="field"><label>Expiry date</label><input name="expiryDate" type="date" value="'+esc(car.expiryDate||'')+'"></div>'+
+        '<div class="field"><label>Registration period</label><input name="regPeriod" value="'+esc(car.regPeriod||'')+'"></div>'+
+        '<div class="field"><label>TAC code</label><input name="tacCode" value="'+esc(car.tacCode||'')+'"></div>'+
+        '<div class="field"><label>Vehicle type</label><input name="vehicleType" value="'+esc(car.vehicleType||'Car/Truck')+'"></div>'+
+        '<div class="field"><label>Registration fee</label><input name="regFee" type="number" step="0.01" value="'+esc(car.regFee||'')+'"></div>'+
+        '<div class="field"><label>TAC charge</label><input name="tacCharge" type="number" step="0.01" value="'+esc(car.tacCharge||'')+'"></div>'+
+        '<div class="field"><label>GST</label><input name="gst" type="number" step="0.01" value="'+esc(car.gst||'')+'"></div>'+
+        '<div class="field"><label>Total rego fees</label><input name="totalRegFees" type="number" step="0.01" value="'+esc(car.totalRegFees||'')+'"></div>'+
+      '</div></div></details>'+
+    '</form></div>'+
+    '<div class="mfoot"><button class="btn" data-close>Cancel</button><button class="btn primary" id="saveCar">'+(edit?'Save changes':'Add vehicle')+'</button></div>';
+  openModal(html);
+  $('[data-close]',$('#modal-root')).onclick=closeModal;
+  document.querySelectorAll('#modal-root [data-close]').forEach(function(b){b.onclick=closeModal;});
+  $('#saveCar').onclick=function(){
+    var f=$('#carForm'), data={};
+    ['plate','status','make','model','year','bodyType','colour','dailyRate','garagedAddress','regStatus','paymentStatus','expiryDate','regPeriod','tacCode','vehicleType','regFee','tacCharge','gst','totalRegFees'].forEach(function(n){ if(f[n]) data[n]=f[n].value; });
+    if(!edit && !String(data.plate).trim()){ toast('Plate number is required','err'); return; }
+    data.dailyRate=Number(data.dailyRate)||0;
+    busy(true);
+    var p= edit? call('updateCar',car.plate,data) : call('addCar',data);
+    p.then(function(b){ applyBoot(b); busy(false); closeModal(); toast(edit?'Vehicle updated':'Vehicle added'); render(); })
+     .catch(function(e){ busy(false); toast(e.message||'Could not save','err'); });
+  };
+}
+
+function confirmDelete(plate){
+  var c=carByPlate(plate)||{};
+  if((c.status||'').toLowerCase()==='rented'){ toast('Return this car before deleting it','err'); return; }
+  openModal('<div class="mhead"><h3>Delete vehicle</h3><button class="x" data-close>&times;</button></div>'+
+    '<div class="mbody"><p>Remove <span class="plate">'+esc(plate)+'</span> — '+esc(vname(c))+' — from the fleet? This deletes its row from the sheet and can\u2019t be undone.</p></div>'+
+    '<div class="mfoot"><button class="btn" data-close>Keep it</button><button class="btn danger" id="delYes">Delete vehicle</button></div>');
+  document.querySelectorAll('#modal-root [data-close]').forEach(function(b){b.onclick=closeModal;});
+  $('#delYes').onclick=function(){ busy(true); call('deleteCar',plate).then(function(b){ applyBoot(b); busy(false); closeModal(); toast(plate+' deleted'); render(); }).catch(function(e){ busy(false); toast(e.message||'Could not delete','err'); }); };
+}
+
+function openRentalDetail(id){
+  var r=state.rentals.find(function(x){return x.id===id;}); if(!r) return;
+  var c=carByPlate(r.plate)||{};
+  var wk=String(r.basis||'Daily').toLowerCase()==='weekly';
+  var rows=[['Vehicle','<span class="plate">'+esc(r.plate)+'</span> '+esc(vname(c))],
+    ['Customer',esc(r.customerName||'\u2014')],['Phone',esc(r.customerPhone||'\u2014')],['Email',esc(r.customerEmail||'\u2014')],
+    ['Pickup',fdate(r.pickupDate)],['Expected return',fdate(r.expectedReturn)],
+    ['Actual return',r.actualReturn?fdate(r.actualReturn):'\u2014'],
+    ['Rate',money.format(rentRate(r))+' / '+(wk?'week':'day')],
+    ['Units',esc(rentUnitsOf(r))+' '+(wk?'week(s)':'day(s)')],
+    ['Total',money.format(r.totalAmount||0)],
+    ['Status','<span class="pill '+((r.status||'').toLowerCase())+'">'+titleCase(r.status)+'</span>'],
+    ['Driver licence',fileLink(licFor(r),'View licence')],
+    ['Passport',fileLink(pasFor(r),'View passport')],
+    ['Signature',sigCell(r)]];
+  if(r.notes) rows.push(['Notes',esc(r.notes)]);
+  var active=(r.status||'').toLowerCase()==='active';
+  var foot='<button class="btn" data-close>Close</button>'+
+    (active?'<button class="btn" id="retNow">Return car</button>':'')+
+    '<button class="btn primary" data-invoice="'+esc(id)+'">'+I.invoice+' Invoice</button>';
+  openModal('<div class="mhead"><h3>Rental '+esc(r.id)+'</h3><button class="x" data-close>&times;</button></div>'+
+    '<div class="mbody"><dl class="kv">'+rows.map(function(x){return '<dt>'+x[0]+'</dt><dd>'+x[1]+'</dd>';}).join('')+'</dl></div>'+
+    '<div class="mfoot">'+foot+'</div>');
+  document.querySelectorAll('#modal-root [data-close]').forEach(function(b){b.onclick=closeModal;});
+  var rn=document.getElementById('retNow'); if(rn) rn.onclick=function(){ closeModal(); doReturn(id); };
+}
+
+function openInvoice(id){
+  var r=state.rentals.find(function(x){return x.id===id;}); if(!r) return;
+  var c=carByPlate(r.plate)||{};
+  var basis=r.basis||'Daily', wk=String(basis).toLowerCase()==='weekly';
+  var rate=rentRate(r), units=rentUnitsOf(r), sub=rate*units, total=Number(r.totalAmount)||sub;
+  var taxable=!!CONFIG.abn, gst= taxable? Math.round((total-total/(1+CONFIG.gstRate))*100)/100 : 0;
+  var invNo='INV-'+String(r.id).replace(/^R-/,'');
+  var issued=new Date().toLocaleDateString('en-AU',{day:'2-digit',month:'short',year:'numeric'});
+  var sig=sigFor(r);
+  var desc=titleCase(c.make)+' '+titleCase(c.model)+' hire ('+basis+')';
+  var adj=Math.round((total-sub)*100)/100;
+  var body='<div class="invoice-sheet">'+
+    '<div class="inv-top">'+
+      '<div class="inv-brand"><span class="plate">RR</span><h2>'+esc(CONFIG.business)+'</h2>'+
+        (CONFIG.abn?'<div class="muted">ABN '+esc(CONFIG.abn)+'</div>':'')+
+        (CONFIG.address?'<div class="muted">'+esc(CONFIG.address)+'</div>':'')+
+        ((CONFIG.phone||CONFIG.email)?'<div class="muted">'+esc([CONFIG.phone,CONFIG.email].filter(Boolean).join('  \u00b7  '))+'</div>':'')+
+      '</div>'+
+      '<div class="inv-meta"><div class="kind">'+(taxable?'Tax Invoice':'Invoice')+'</div>'+
+        '<div class="muted">No. '+esc(invNo)+'</div><div class="muted">Issued '+issued+'</div></div>'+
+    '</div>'+
+    '<div class="inv-grid">'+
+      '<div class="inv-box"><div class="lbl">Bill to</div><div><strong>'+esc(r.customerName||'\u2014')+'</strong></div>'+
+        (r.customerPhone?'<div class="muted">'+esc(r.customerPhone)+'</div>':'')+
+        (r.customerEmail?'<div class="muted">'+esc(r.customerEmail)+'</div>':'')+'</div>'+
+      '<div class="inv-box"><div class="lbl">Vehicle &amp; period</div><div><span class="plate">'+esc(r.plate)+'</span></div>'+
+        '<div class="muted">'+esc(vname(c))+'</div>'+
+        '<div class="muted">'+fdate(r.pickupDate)+'  \u2192  '+fdate(r.expectedReturn)+'</div></div>'+
+    '</div>'+
+    '<table class="inv"><thead><tr><th>Description</th><th class="r">Qty</th><th class="r">Unit price</th><th class="r">Amount</th></tr></thead><tbody>'+
+      '<tr><td>'+esc(desc)+'</td><td class="r">'+units+' '+(wk?'wk':'day')+(units===1?'':'s')+'</td><td class="r">'+money.format(rate)+'</td><td class="r">'+money.format(sub)+'</td></tr>'+
+    '</tbody></table>'+
+    '<div class="inv-tot">'+
+      '<div class="line"><span>Subtotal</span><span>'+money.format(sub)+'</span></div>'+
+      (Math.abs(adj)>0.005?'<div class="line"><span>Adjustment</span><span>'+money.format(adj)+'</span></div>':'')+
+      '<div class="line grand"><span>Total'+(taxable?' (incl. GST)':'')+'</span><span>'+money.format(total)+'</span></div>'+
+      (taxable?'<div class="line" style="color:var(--muted);font-size:12px"><span>Includes GST ('+Math.round(CONFIG.gstRate*100)+'%)</span><span>'+money.format(gst)+'</span></div>':'')+
+    '</div>'+
+    '<div class="inv-sign">'+
+      '<div class="sigbox"><div class="lbl">Customer signature</div>'+
+        ((sig&&String(sig).indexOf('data:image')===0)?'<img src="'+sig+'" alt="signature">':'<div style="height:56px"></div>')+
+        '<div class="rule">'+esc(r.customerName||'')+(sig?'  \u00b7  Signed':'  \u00b7  Unsigned')+'</div></div>'+
+      '<div class="sigbox"><div class="lbl">Authorised by</div><div style="height:56px"></div><div class="rule">'+esc(CONFIG.business)+'  \u00b7  '+issued+'</div></div>'+
+    '</div>'+
+    '<div class="inv-foot">Payment due on collection unless otherwise agreed. Thank you for choosing '+esc(CONFIG.business)+'.</div>'+
+  '</div>';
+  openModal('<div class="mhead"><h3>Invoice '+esc(invNo)+'</h3><button class="x" data-close>&times;</button></div>'+
+    '<div class="mbody">'+body+'</div>'+
+    '<div class="mfoot"><button class="btn" data-close>Close</button><button class="btn primary" id="invPrint">'+I.printer+' Print / Save PDF</button></div>');
+  document.querySelectorAll('#modal-root [data-close]').forEach(function(b){b.onclick=closeModal;});
+  document.getElementById('invPrint').onclick=function(){ window.print(); };
+}
+
+/* ======================= util: toast / busy / boot ======================= */
+var _busy=false;
+function busy(on){ _busy=on; document.body.style.cursor=on?'progress':''; }
+function toast(msg,kind){
+  var t=document.createElement('div'); t.className='toast'+(kind==='err'?' err':''); t.textContent=msg;
+  $('#toast').appendChild(t); setTimeout(function(){ t.style.opacity='0'; t.style.transform='translateY(6px)'; setTimeout(function(){t.remove();},250); },2600);
+}
+function applyBoot(b){ if(!b) return; state.cars=b.cars||[]; state.rentals=b.rentals||[]; state.stats=b.stats||{}; }
+
+function boot(){
+  renderNav();
+  if(!HAS_GAS) $('#previewBadge').style.display='inline-block';
+  call('getBootstrap').then(function(b){ applyBoot(b); render(); })
+    .catch(function(e){ $('#view').innerHTML='<div class="card empty">'+I.warn+'<div><strong>Could not load the fleet.</strong><br>'+esc((e&&e.message)||'Check the Cars and Rentals tabs exist in the sheet.')+'</div></div>'; });
+}
+boot();
+</script>
